@@ -46,8 +46,6 @@ export default {
     }
 
     try {
-      const update = await request.json();
-      const msg = update.message;
       
 const update = await request.json();
 
@@ -70,6 +68,7 @@ if (update.my_chat_member) {
 }
 
 const msg = update.message;
+
 
 
       if (!msg) return new Response("OK");
