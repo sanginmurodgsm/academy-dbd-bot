@@ -55,6 +55,13 @@ export default {
       const user = msg.from;
       const text = (msg.text || "").trim();
       const stateKey = `state:${chatId}`;
+      // Дар гурӯҳҳо ва супергурӯҳҳо ҷавоб надиҳ
+if (
+  msg.chat.type !== "private" ||
+  msg.from?.is_bot
+) {
+  return new Response("OK");
+}
 
       if (text === "/start") {
         await env.ORDERS.delete(stateKey);
