@@ -48,6 +48,29 @@ export default {
     try {
       const update = await request.json();
       const msg = update.message;
+      
+const update = await request.json();
+
+// Гирифтани ID-и гурӯҳ ҳангоми тағйири мақоми бот
+if (update.my_chat_member) {
+  const chat = update.my_chat_member.chat;
+
+  if (env.ADMIN_CHAT_ID) {
+    await send(
+      env,
+      env.ADMIN_CHAT_ID,
+      "📌 МАЪЛУМОТИ ГУРӮҲ\n\n" +
+      "Номи гурӯҳ: " + (chat.title || "Номаълум") + "\n" +
+      "ID гурӯҳ: " + chat.id + "\n" +
+      "Ин ID-ро барои пайваст кардани гурӯҳ нигоҳ доред."
+    );
+  }
+
+  return new Response("OK");
+}
+
+const msg = update.message;
+
 
       if (!msg) return new Response("OK");
 
