@@ -13,7 +13,7 @@ const courses = [
   ["📢 Ба роҳ мондани реклама", 300]
 ];
 
-const menu = {
+const mainMenu = {
   keyboard: [
     [{ text: "📚 Хизматрасониҳо" }],
     [{ text: "💰 Нархнома" }],
@@ -23,7 +23,7 @@ const menu = {
   resize_keyboard: true
 };
 
-async function send(env, chatId, text, keyboard = menu) {
+async function send(env, chatId, text, keyboard = mainMenu) {
   return fetch(`${API}${env.BOT_TOKEN}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -49,79 +49,151 @@ export default {
       const update = await request.json();
       const msg = update.message;
 
-      if (!msg || !msg.text) return new Response("OK");
+      if (!msg) return new Response("OK");
 
       const chatId = msg.chat.id;
       const user = msg.from;
-      const text = msg.text.trim();
+      const text = (msg.text || "").trim();
+      const stateKey = `state:${chatId}`;
 
       if (text === "/start") {
+        await env.ORDERS.delete(stateKey);
         await send(env, chatId,
-          "Салом! 👋\n\n" +
-          "Ба ACADEMY.DBD хуш омадед! 🎓\n\n" +
-          "Дар академияи мо 9 намуди омӯзиши онлайн мавҷуд аст.\n\n" +
-          "Лутфан аз меню интихоб кунед."
+          "Салом! 👋\n\nБа ACADEMY.DBD хуш омадед! 🎓\n\nКурсҳои омӯзишии мо онлайн мебошанд.\nАз меню интихоб кунед."
         );
 
       } else if (text.includes("Хизматрасониҳо")) {
-        const list = courses.map((c, i) =>
-          `${i + 1}. ${c[0]}`
-        ).join("\n");
-
         await send(env, chatId,
-          "📚 ХИЗМАТРАСОНИҲОИ МО\n\n" +
-          list + "\n\n" +
-          "Ҳамаи курсҳо онлайн мебошанд."
+          "📚 ХИЗМАТРАСОНИҲО:\n\n" +
+          courses.map((c, i) => `${i + 1}. ${c[0]}`).join("\n")
         );
 
       } else if (text.includes("Нархнома")) {
-        const list = courses.map((c, i) =>
-          `${i + 1}. ${c[0]} — ${c[1]} сомонӣ`
-        ).join("\n");
-
         await send(env, chatId,
-          "💰 НАРХНОМАИ ACADEMY.DBD\n\n" +
-          list + "\n\n" +
-          "Барои фармоиш тугмаи 🛒-ро пахш кунед."
+          "💰 НАРХНОМАИ ACADEMY.DBD:\n\n" +
+          courses.map((c, i) =>
+            `${i + 1}. ${c[0]} — ${c[1]} сомонӣ`
+          ).join("\n")
         );
 
-      } else if (text.includes("Фармоиш")) {
+      } else if (text.includes("Фармоиш додан")) {
+        await env.ORDERS.put(stateKey, JSON.stringify({
+          step: "course"
+        }));
+
         await send(env, chatId,
-          "🛒 Барои фармоиш номи курси интихобкардаатонро нависед.\n\n" +
-          "Масалан: Дарси монтаж"
+          "🛒 Курси дилхоҳатонро интихоб кунед:",
+          {
+            keyboard: courses.map(c => [{ text: c[0] }]),
+            resize_keyboard: true
+          }
         );
 
       } else if (text.includes("Тамос")) {
         await send(env, chatId,
-          "📞 Ба мо паёми худро нависед.\n\n" +
-          "Мо бо шумо тамос мегирем."
+          "📞 Паёми худро нависед. Мо бо шумо тамос мегирем."
         );
 
       } else {
-        if (env.ADMIN_CHAT_ID) {
-          await send(env, env.ADMIN_CHAT_ID,
-            "📩 ФАРМОИШ Ё ПАЁМИ НАВ\n\n" +
-            "Ном: " + (user.first_name || "") + "\n" +
-            "Username: @" + (user.username || "надорад") + "\n" +
-            "ID: " + chatId + "\n\n" +
-            "Паём:\n" + text,
-            { inline_keyboard: [[
+        const saved = await env.ORDERS.get(stateKey);
+        const state = saved ? JSON.parse(saved) : null;
+
+        if (state?.step === "course") {
+          const course = courses.find(c => c[0] === text);
+
+          if (!course) {
+            await send(env, chatId,
+              "Лутфан як курсро аз тугмаҳои меню интихоб кунед."
+            );
+          } else {
+            await env.ORDERS.put(stateKey, JSON.stringify({
+              step: "name",
+              course: course[0],
+              price: course[1]
+            }));
+
+            await send(env, chatId,
+              `Шумо интихоб кардед: ${course[0]}\nНарх: ${course[1]} сомонӣ\n\nЛутфан ному насаби худро нависед.`
+            );
+          }
+
+        } else if (state?.step === "name") {
+          if (text.length < 2 || text.length > 100) {
+            await send(env, chatId, "Лутфан ному насаби дурустро нависед.");
+          } else {
+            await env.ORDERS.put(stateKey, JSON.stringify({
+              ...state,
+              step: "phone",
+              name: text
+            }));
+
+            await send(env, chatId,
+              "Акнун рақами телефони худро бо тугмаи зер фиристед.",
               {
-                text: "Ҷавоб ба мизоҷ",
-                url: "https://t.me/" + (user.username || "telegram")
+                keyboard: [[{
+                  text: "📱 Фиристодани рақами телефон",
+                  request_contact: true
+                }]],
+                resize_keyboard: true,
+                one_time_keyboard: true
               }
-            ]] }
+            );
+          }
+
+        } else if (state?.step === "phone" && msg.contact) {
+          if (msg.contact.user_id && msg.contact.user_id !== user.id) {
+            await send(env, chatId,
+              "Лутфан рақами телефони худатонро фиристед."
+            );
+          } else {
+            const order = {
+              id: `${chatId}-${Date.now()}`,
+              name: state.name,
+              phone: msg.contact.phone_number,
+              course: state.course,
+              price: state.price,
+              telegram_id: chatId,
+              username: user.username || "",
+              created_at: new Date().toISOString(),
+              status: "new"
+            };
+
+            await env.ORDERS.put(
+              `order:${order.id}`,
+              JSON.stringify(order)
+            );
+
+            if (env.ADMIN_CHAT_ID) {
+              await send(env, env.ADMIN_CHAT_ID,
+                "🆕 ФАРМОИШИ НАВ!\n\n" +
+                `👤 Ном: ${order.name}\n` +
+                `📱 Телефон: ${order.phone}\n` +
+                `📚 Курс: ${order.course}\n` +
+                `💰 Нарх: ${order.price} сомонӣ\n` +
+                `🆔 Telegram ID: ${order.telegram_id}\n` +
+                `📌 Вазъият: Нав`
+              );
+            }
+
+            await env.ORDERS.delete(stateKey);
+
+            await send(env, chatId,
+              "✅ Фармоиши шумо қабул шуд!\n\n" +
+              `📚 Курс: ${order.course}\n` +
+              `💰 Нарх: ${order.price} сомонӣ\n\n` +
+              "Мудири academy.dbd бо шумо тамос мегирад.",
+              mainMenu
+            );
+          }
+
+        } else {
+          await send(env, chatId,
+            "Лутфан аз меню як қисмро интихоб кунед."
           );
         }
-
-        await send(env, chatId,
-          "✅ Ташаккур! Паёми шумо қабул шуд.\n\n" +
-          "Мо ба зудӣ бо шумо тамос мегирем."
-        );
       }
 
       return new Response("OK");
-
     } catch (error) {
       return new Response("Internal error", { status: 500 });
     }
